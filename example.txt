@@ -1,0 +1,3 @@
+Date,Description,Type,Amount
+2026-01-01,Salary,Income,50000
+2026-01-02,Transfer,Transfer,500

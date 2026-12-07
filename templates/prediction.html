@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+{% block title %}ML Credit Risk Prediction{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <span class="badge bg-info-subtle text-info border border-info-subtle mb-2">
+            Modules 5, 6 &amp; 7 &bull; Supervised ML &amp; Explainable AI
+        </span>
+        <h1 class="h3 fw-bold mb-1">Credit Repayment Risk Predictor</h1>
+        <p class="text-secondary mb-0">
+            Powered by a supervised scikit-learn pipeline trained on the labelled <em>Give Me Some Credit</em> benchmark (OpenML ID 43978).
+        </p>
+    </div>
+    {% if prediction %}
+    <a href="{{ url_for('report') }}" class="btn btn-primary btn-sm">
+        <i class="bi bi-file-earmark-pdf me-1"></i>Include in Report
+    </a>
+    {% endif %}
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Input Form -->
+    <div class="col-lg-5">
+        <div class="fc-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 fw-bold mb-0">Borrower Credit Features</h2>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Sample presets">
+                    <button type="button" class="btn btn-outline-success" onclick="applyPreset('low')">Low-Risk Sample</button>
+                    <button type="button" class="btn btn-outline-danger" onclick="applyPreset('high')">High-Risk Sample</button>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ url_for('prediction') }}" class="row g-3">
+                {% for col in feature_columns %}
+                {% set meta = feature_meta[col] %}
+                <div class="col-sm-6">
+                    <label for="field_{{ col }}" class="form-label small fw-semibold text-light mb-1">
+                        {{ meta.label }}
+                    </label>
+                    <input
+                        type="number"
+                        class="form-control form-control-sm fc-input"
+                        id="field_{{ col }}"
+                        name="{{ col }}"
+                        value="{{ form_values.get(col, meta.default) }}"
+                        min="{{ meta.min }}"
+                        step="{{ meta.step }}"
+                        required
+                    >
+                    <div class="form-text text-secondary" style="font-size: 0.72rem;">
+                        {{ meta.group }}
+                    </div>
+                </div>
+                {% endfor %}
+
+                <div class="col-12 pt-2 d-grid">
+                    <button type="submit" class="btn btn-primary btn-lg">
+                        <i class="bi bi-cpu me-1"></i>Predict Repayment Risk
+                    </button>
+                </div>
+            </form>
+
+            <div class="fc-disclaimer p-3 mt-3 small">
+                <i class="bi bi-shield-exclamation text-info me-1"></i>
+                Predicted probabilities are statistical estimates from historical training data and do not guarantee future repayment outcomes or regulated lending decisions.
+            </div>
+        </div>
+    </div>
+
+    <!-- Prediction Result + XAI -->
+    <div class="col-lg-7">
+        {% if prediction %}
+        <div class="fc-card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                <div>
+                    <div class="fc-kpi-label">Predicted Risk Classification</div>
+                    <h2 class="h3 fw-bold text-{{ prediction.risk_color }} mb-0">{{ prediction.risk_category }}</h2>
+                    <div class="small text-secondary">{{ prediction.predicted_label }} &bull; Model: {{ prediction.model_name }}</div>
+                </div>
+                <div class="text-end">
+                    <div class="fc-kpi-label">Estimated Delinquency Probability</div>
+                    <div class="display-6 fw-bold text-{{ prediction.risk_color }} mb-0">{{ "{:.2f}".format(prediction.default_probability) }}%</div>
+                    <div class="small text-secondary">Est. Non-Delinquency: {{ "{:.2f}".format(prediction.repayment_probability) }}%</div>
+                </div>
+            </div>
+
+            <div class="progress bg-dark mb-2" style="height: 12px;">
+                <div
+                    class="progress-bar bg-{{ prediction.risk_color }}"
+                    role="progressbar"
+                    style="width: {{ prediction.default_probability }}%;"
+                ></div>
+            </div>
+            <div class="small text-secondary">
+                Note: Model probabilities reflect learned likelihood of 90+ day delinquency within 2 years under the training distribution.
+            </div>
+        </div>
+
+        <div class="fc-card p-4 mb-4">
+            <h2 class="h5 fw-bold mb-1"><i class="bi bi-diagram-3 text-info me-2"></i>Explainable AI: Factors Influencing This Prediction</h2>
+            <p class="small text-secondary mb-3">
+                Shows how each borrower input shifts the estimated risk probability relative to the training-set median baseline (in percentage points).
+            </p>
+
+            <div class="fc-chart-wrap mb-4">
+                <canvas id="localDriversChart"></canvas>
+            </div>
+
+            <h3 class="h6 fw-bold mb-2">Factor Group Attribution</h3>
+            <div class="row g-2 mb-3">
+                {% for grp in prediction.explanation.group_summary %}
+                <div class="col-sm-6">
+                    <div class="p-2 px-3 rounded-3 bg-dark bg-opacity-50 border border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
+                        <span class="small">{{ grp.group }}</span>
+                        <span class="badge bg-info-subtle text-info">{{ grp.total_abs_impact_pct }} pp</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <h3 class="h6 fw-bold mb-2">Feature-by-Feature Explanation</h3>
+            <div class="table-responsive">
+                <table class="table table-sm fc-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Model Feature</th>
+                            <th>Factor Group</th>
+                            <th class="text-end">Input</th>
+                            <th class="text-end">Baseline Median</th>
+                            <th class="text-end">Risk Impact</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in prediction.explanation.local_factors %}
+                        <tr>
+                            <td class="fw-semibold">{{ f.label }}</td>
+                            <td class="small text-secondary">{{ f.group }}</td>
+                            <td class="text-end">{{ f.user_value }}</td>
+                            <td class="text-end text-secondary">{{ f.baseline_median }}</td>
+                            <td class="text-end">
+                                {% if f.direction == 'increases_risk' %}
+                                    <span class="badge bg-danger-subtle text-danger">+{{ f.impact_pct }} pp</span>
+                                {% elif f.direction == 'reduces_risk' %}
+                                    <span class="badge bg-success-subtle text-success">{{ f.impact_pct }} pp</span>
+                                {% else %}
+                                    <span class="badge bg-secondary-subtle text-secondary">{{ f.impact_pct }} pp</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% else %}
+        <div class="fc-card p-5 text-center mb-4">
+            <i class="bi bi-cpu display-4 text-info mb-3 d-block"></i>
+            <h2 class="h4 fw-bold">Ready for Credit Risk Inference</h2>
+            <p class="text-secondary mb-0">
+                Enter borrower attributes on the left (or select a sample preset) and click <strong>Predict Repayment Risk</strong> to view estimated probabilities and Explainable AI factor attribution.
+            </p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Model Evaluation & Global Feature Importance -->
+{% if metadata %}
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="fc-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Supervised Model Comparison (Held-Out Test Set)</h2>
+                    <div class="small text-secondary">
+                        {{ metadata.eda.dataset_name }} &bull; Train: {{ metadata.train_rows }} rows | Test: {{ metadata.test_rows }} rows | Random State: {{ metadata.random_state }}
+                    </div>
+                </div>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                    Selected: {{ metadata.selected_model.name }}
+                </span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm fc-table align-middle mb-3">
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th class="text-end">ROC-AUC</th>
+                            <th class="text-end">F1</th>
+                            <th class="text-end">Precision</th>
+                            <th class="text-end">Recall</th>
+                            <th class="text-end">Accuracy</th>
+                            <th class="text-end">5-Fold CV AUC</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in metadata.model_comparison %}
+                        <tr {% if m.key == metadata.selected_model.key %}class="table-active"{% endif %}>
+                            <td class="fw-semibold">{{ m.name }}</td>
+                            <td class="text-end fw-bold text-info">{{ "{:.4f}".format(m.roc_auc) }}</td>
+                            <td class="text-end">{{ "{:.4f}".format(m.f1_score) }}</td>
+                            <td class="text-end">{{ "{:.4f}".format(m.precision) }}</td>
+                            <td class="text-end">{{ "{:.4f}".format(m.recall) }}</td>
+                            <td class="text-end">{{ "{:.4f}".format(m.accuracy) }}</td>
+                            <td class="text-end">{{ "{:.4f}".format(m.cv_roc_auc_mean) }} &plusmn; {{ "{:.4f}".format(m.cv_roc_auc_std) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% set cm = metadata.selected_model.confusion_matrix %}
+            <div class="small text-secondary">
+                <strong>Best Model Confusion Matrix (Test Set, n={{ metadata.test_rows }}):</strong>
+                True Negatives (TN) = {{ cm.tn }}, False Positives (FP) = {{ cm.fp }},
+                False Negatives (FN) = {{ cm.fn }}, True Positives (TP) = {{ cm.tp }}.
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="fc-card p-4 h-100">
+            <h2 class="h5 fw-bold mb-1">Global Model Feature Importance</h2>
+            <p class="small text-secondary mb-3">
+                Feature weights extracted directly from {{ metadata.selected_model.name }}.
+            </p>
+            <div class="fc-chart-wrap">
+                <canvas id="globalImportanceChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function applyPreset(kind) {
+        const presets = {
+            low: {
+                RevolvingUtilizationOfUnsecuredLines: 0.14,
+                age: 42,
+                MonthlyIncome: 8500,
+                DebtRatio: 0.22,
+                NumberOfOpenCreditLinesAndLoans: 7,
+                NumberRealEstateLoansOrLines: 1,
+                "NumberOfTime30-59DaysPastDueNotWorse": 0,
+                "NumberOfTime60-89DaysPastDueNotWorse": 0,
+                NumberOfTimes90DaysLate: 0,
+                NumberOfDependents: 1
+            },
+            high: {
+                RevolvingUtilizationOfUnsecuredLines: 0.94,
+                age: 26,
+                MonthlyIncome: 2400,
+                DebtRatio: 0.78,
+                NumberOfOpenCreditLinesAndLoans: 11,
+                NumberRealEstateLoansOrLines: 0,
+                "NumberOfTime30-59DaysPastDueNotWorse": 2,
+                "NumberOfTime60-89DaysPastDueNotWorse": 1,
+                NumberOfTimes90DaysLate: 2,
+                NumberOfDependents: 3
+            }
+        };
+        const selected = presets[kind];
+        if (!selected) return;
+        for (const [key, val] of Object.entries(selected)) {
+            const el = document.getElementById("field_" + key);
+            if (el) el.value = val;
+        }
+    }
+
+    const globalImp = {{ (metadata.feature_importance if metadata else []) | tojson }};
+    const localFactors = {{ (prediction.explanation.local_factors if prediction else []) | tojson }};
+    initPredictionCharts(globalImp, localFactors);
+</script>
+{% endblock %}

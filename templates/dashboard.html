@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+{% block title %}Financial Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Financial Behaviour Dashboard</h1>
+        {% if analysis %}
+        <p class="text-secondary mb-0">
+            Dataset: <strong class="text-light">{{ analysis.filename }}</strong> &bull;
+            {{ analysis.date_range.start }} to {{ analysis.date_range.end }} ({{ analysis.row_count }} transactions, {{ analysis.num_months }} month{{ 's' if analysis.num_months != 1 else '' }})
+        </p>
+        {% else %}
+        <p class="text-secondary mb-0">Upload a CSV or Excel transaction file to inspect cash-flow metrics and charts.</p>
+        {% endif %}
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-upload me-1"></i>Upload New Dataset
+        </a>
+        {% if analysis %}
+        <a href="{{ url_for('report') }}" class="btn btn-primary btn-sm">
+            <i class="bi bi-file-earmark-pdf me-1"></i>View / Download Report
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+{% if not analysis %}
+<div class="fc-card p-5 text-center">
+    <i class="bi bi-bar-chart-steps display-4 text-info mb-3 d-block"></i>
+    <h2 class="h4 fw-bold">No Active Transaction Analysis</h2>
+    <p class="text-secondary mx-auto mb-4" style="max-width: 520px;">
+        Upload your own CSV or Excel (.xlsx) transaction statement or load the included sample dataset to view real financial metrics, interactive charts, and recommendations.
+    </p>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">
+        <i class="bi bi-cloud-upload me-1"></i>Go to Upload Page
+    </a>
+</div>
+{% else %}
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="fc-card fc-card-interactive fc-kpi-card fc-kpi-income p-3 h-100">
+            <div class="fc-kpi-label">Total Income</div>
+            <div class="fc-kpi-value text-success">₹{{ "{:,.2f}".format(analysis.total_income) }}</div>
+            <div class="small text-secondary">
+                {{ analysis.income_count }} inflow{{ 's' if analysis.income_count != 1 else '' }} &bull;
+                Avg ₹{{ "{:,.2f}".format(analysis.monthly_income) }}/mo
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="fc-card fc-card-interactive fc-kpi-card fc-kpi-expense p-3 h-100">
+            <div class="fc-kpi-label">Total Expenses</div>
+            <div class="fc-kpi-value text-danger">₹{{ "{:,.2f}".format(analysis.total_expense) }}</div>
+            <div class="small text-secondary">
+                {{ analysis.expense_count }} outflow{{ 's' if analysis.expense_count != 1 else '' }} &bull;
+                Avg ₹{{ "{:,.2f}".format(analysis.monthly_expense) }}/mo
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="fc-card fc-card-interactive fc-kpi-card fc-kpi-savings p-3 h-100">
+            <div class="fc-kpi-label">Net Savings</div>
+            <div class="fc-kpi-value {{ 'text-info' if analysis.total_savings >= 0 else 'text-warning' }}">
+                ₹{{ "{:,.2f}".format(analysis.total_savings) }}
+            </div>
+            <div class="small text-secondary">
+                {% if analysis.zero_income %}
+                    Savings Ratio: N/A (Zero income)
+                {% else %}
+                    Savings Ratio: {{ "{:.2f}".format(analysis.savings_ratio) }}%
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="fc-card fc-card-interactive fc-kpi-card fc-kpi-health p-3 h-100">
+            <div class="fc-kpi-label">Indicative Financial Health</div>
+            <div class="fc-kpi-value text-{{ analysis.health_color }}">{{ analysis.financial_health }}/100</div>
+            <div class="small text-secondary">
+                Status: <strong class="text-light">{{ analysis.health_label }}</strong> (Analytical index)
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Secondary Indicators + ML Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="fc-card p-3 h-100">
+            <div class="row g-3 text-center text-md-start">
+                <div class="col-md-4">
+                    <div class="fc-kpi-label">Income-to-Expense Ratio</div>
+                    <div class="h5 fw-bold mb-0">
+                        {% if analysis.income_to_expense_ratio is not none %}
+                            {{ "{:.2f}".format(analysis.income_to_expense_ratio) }}x
+                        {% else %}
+                            No Expenses
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="fc-kpi-label">Monthly Avg Savings</div>
+                    <div class="h5 fw-bold mb-0">₹{{ "{:,.2f}".format(analysis.monthly_savings) }}</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="fc-kpi-label">Largest Single Expense</div>
+                    <div class="h5 fw-bold mb-0">₹{{ "{:,.2f}".format(analysis.max_expense) }}</div>
+                </div>
+            </div>
+            <hr class="border-secondary border-opacity-25 my-3">
+            <div class="small text-secondary">
+                <i class="bi bi-info-circle text-info me-1"></i>
+                The <strong>Indicative Financial Health Index</strong> combines savings rate ({{ analysis.health_components.savings_component }}/45), income-to-expense coverage ({{ analysis.health_components.coverage_component }}/35), and cash-flow stability ({{ analysis.health_components.stability_component }}/20). It is an analytical cash-flow metric, not a certified credit rating.
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="fc-card p-3 h-100 d-flex flex-column justify-content-between">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="fc-kpi-label">ML Credit Risk Summary</div>
+                    {% if current_prediction %}
+                        <div class="h4 fw-bold mt-1 mb-0">{{ current_prediction.risk_label }}</div>
+                        <div class="small text-secondary">
+                            Est. Delinquency Risk: <strong>{{ "{:.2f}".format(current_prediction.probability) }}%</strong>
+                            ({{ current_prediction.model_name }})
+                        </div>
+                    {% else %}
+                        <div class="h6 fw-semibold mt-1 mb-1 text-light">Not Yet Evaluated</div>
+                        <div class="small text-secondary">
+                            ML repayment risk uses a separate trained credit dataset schema.
+                        </div>
+                    {% endif %}
+                </div>
+                <a href="{{ url_for('prediction') }}" class="btn btn-sm btn-outline-info">
+                    {{ 'View / Re-run' if current_prediction else 'Run ML Predictor' }}
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Grid -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="fc-card p-4 h-100">
+            <h2 class="h6 fw-bold mb-3"><i class="bi bi-bar-chart-fill text-info me-2"></i>Income vs. Expenses vs. Savings</h2>
+            <div class="fc-chart-wrap">
+                <canvas id="incomeExpenseChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="fc-card p-4 h-100">
+            <h2 class="h6 fw-bold mb-3"><i class="bi bi-graph-up text-success me-2"></i>Monthly Financial Trend</h2>
+            <div class="fc-chart-wrap">
+                <canvas id="monthlyTrendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="fc-card p-4 h-100">
+            <h2 class="h6 fw-bold mb-3"><i class="bi bi-piggy-bank text-warning me-2"></i>Savings &amp; Cumulative Cash-Flow Trend</h2>
+            <div class="fc-chart-wrap">
+                <canvas id="savingsTrendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="fc-card p-4 h-100">
+            <h2 class="h6 fw-bold mb-3"><i class="bi bi-pie-chart-fill text-primary me-2"></i>Expense Categorization &amp; Top Outflows</h2>
+            {% if analysis.has_categories %}
+                <div class="fc-chart-wrap">
+                    <canvas id="categoryPieChart"></canvas>
+                </div>
+            {% else %}
+                <div class="alert alert-secondary border-secondary border-opacity-25 bg-dark bg-opacity-50 text-light small mb-3">
+                    <i class="bi bi-exclamation-circle text-info me-1"></i>
+                    {{ analysis.category_note }}
+                </div>
+                {% if analysis.top_expenses %}
+                    <div class="d-grid gap-2">
+                        {% for item in analysis.top_expenses %}
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span>{{ item.description }}</span>
+                                <span class="fw-semibold">₹{{ "{:,.2f}".format(item.amount) }} ({{ item.share_pct }}%)</span>
+                            </div>
+                            <div class="fc-factor-bar-track">
+                                <div class="fc-factor-bar-fill bg-info" style="width: {{ item.share_pct }}%;"></div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Financial Health Gauge + Recommendations -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-4">
+        <div class="fc-card p-4 h-100 text-center">
+            <h2 class="h6 fw-bold mb-2 text-start"><i class="bi bi-heart-pulse text-danger me-2"></i>Financial Health Gauge</h2>
+            <div class="fc-chart-wrap-sm">
+                <canvas id="healthGaugeChart"></canvas>
+            </div>
+            <div class="mt-n4">
+                <div class="display-6 fw-bold">{{ analysis.financial_health }}<span class="fs-6 text-secondary">/100</span></div>
+                <span class="badge bg-{{ analysis.health_color }}-subtle text-{{ analysis.health_color }} border border-{{ analysis.health_color }}-subtle px-3 py-1">
+                    {{ analysis.health_label }}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="fc-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-lightbulb text-warning me-2"></i>Transaction-Based Financial Recommendations</h2>
+                <span class="badge bg-secondary-subtle text-light">Derived from uploaded cash flows</span>
+            </div>
+            <div class="d-grid gap-2">
+                {% for rec in analysis.recommendations %}
+                <div class="p-3 rounded-3 bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="text-light">{{ rec.title }}</strong>
+                        <span class="badge {% if rec.priority == 'high' %}bg-danger-subtle text-danger{% elif rec.priority == 'medium' %}bg-warning-subtle text-warning{% else %}bg-success-subtle text-success{% endif %}">
+                            {{ rec.category }}
+                        </span>
+                    </div>
+                    <p class="small text-secondary mb-0">{{ rec.detail }}</p>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Transactions Table -->
+<div class="fc-card p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0"><i class="bi bi-table text-info me-2"></i>Validated Transactions ({{ analysis.row_count }})</h2>
+        {% if recent_analyses | length > 1 %}
+        <div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                Switch Analysis
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end dropdown-menu-dark">
+                {% for item in recent_analyses %}
+                <li>
+                    <a class="dropdown-item" href="{{ url_for('dashboard', analysis_id=item.id) }}">
+                        {{ item.filename }} ({{ item.row_count }} rows)
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="table-responsive" style="max-height: 360px;">
+        <table class="table table-sm fc-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Description</th>
+                    <th>Type</th>
+                    <th class="text-end">Amount (₹)</th>
+                    {% if analysis.has_categories %}
+                    <th>Category</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in analysis.transactions %}
+                <tr>
+                    <td>{{ tx.Date }}</td>
+                    <td>{{ tx.Description }}</td>
+                    <td>
+                        {% if tx.Type == 'Income' %}
+                            <span class="badge bg-success-subtle text-success">Income</span>
+                        {% else %}
+                            <span class="badge bg-danger-subtle text-danger">Expense</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-semibold">₹{{ "{:,.2f}".format(tx.Amount) }}</td>
+                    {% if analysis.has_categories %}
+                    <td>{{ tx.Category or '—' }}</td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if analysis %}
+<script>
+    const analysisPayload = {{ analysis | tojson }};
+    initDashboardCharts(analysisPayload);
+</script>
+{% endif %}
+{% endblock %}

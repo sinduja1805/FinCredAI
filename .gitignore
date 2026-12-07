@@ -1,0 +1,26 @@
+# Python & Virtual Environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Local SQLite database, secret keys, and Flask instance state
+instance/
+*.db
+*.sqlite3
+.env
+
+# Private user uploads (preserve only public sample CSV)
+uploads/*
+!uploads/sample_transactions.csv
+
+# Generated PDF reports
+reports/*.pdf
+
+# IDE & OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

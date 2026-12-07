@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Financial Assessment Report{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-2">
+            Module 9 &bull; Report Generation
+        </span>
+        <h1 class="h3 fw-bold mb-1">Comprehensive Assessment Report</h1>
+        <p class="text-secondary mb-0">
+            Combined transaction behaviour summary, ML credit risk assessment, recommendations, and analytical limitations.
+        </p>
+    </div>
+    {% if analysis or prediction %}
+    <a href="{{ url_for('download_report') }}" class="btn btn-success">
+        <i class="bi bi-download me-1"></i>Download PDF Report
+    </a>
+    {% endif %}
+</div>
+
+{% if not analysis and not prediction %}
+<div class="fc-card p-5 text-center">
+    <i class="bi bi-file-earmark-text display-4 text-info mb-3 d-block"></i>
+    <h2 class="h4 fw-bold">No Assessment Data Available Yet</h2>
+    <p class="text-secondary mx-auto mb-4" style="max-width: 520px;">
+        Upload and analyze a transaction file or run an ML credit risk prediction first to preview and export your PDF report.
+    </p>
+    <div class="d-flex justify-content-center gap-2">
+        <a href="{{ url_for('index') }}" class="btn btn-primary">Upload Transactions</a>
+        <a href="{{ url_for('prediction') }}" class="btn btn-outline-info">Run ML Predictor</a>
+    </div>
+</div>
+{% else %}
+
+{% if analysis %}
+<div class="fc-card p-4 mb-4">
+    <h2 class="h5 fw-bold mb-3"><i class="bi bi-wallet2 text-success me-2"></i>1. Transaction Behaviour Summary</h2>
+    <div class="row g-3 mb-3">
+        <div class="col-md-3 col-6">
+            <div class="fc-kpi-label">Total Income</div>
+            <div class="h5 fw-bold text-success">₹{{ "{:,.2f}".format(analysis.total_income) }}</div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="fc-kpi-label">Total Expenses</div>
+            <div class="h5 fw-bold text-danger">₹{{ "{:,.2f}".format(analysis.total_expense) }}</div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="fc-kpi-label">Net Savings</div>
+            <div class="h5 fw-bold text-info">₹{{ "{:,.2f}".format(analysis.total_savings) }}</div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="fc-kpi-label">Financial Health (Indicative)</div>
+            <div class="h5 fw-bold text-warning">{{ analysis.financial_health }}/100 ({{ analysis.health_label }})</div>
+        </div>
+    </div>
+    <p class="small text-secondary mb-0">
+        Source File: <strong class="text-light">{{ analysis.filename }}</strong> &bull;
+        Period: {{ analysis.date_range.start }} to {{ analysis.date_range.end }} &bull;
+        Savings Ratio: {{ "{:.2f}".format(analysis.savings_ratio) }}% &bull;
+        Income-to-Expense Ratio: {{ "{:.2f}x".format(analysis.income_to_expense_ratio) if analysis.income_to_expense_ratio is not none else "N/A" }}
+    </p>
+</div>
+{% endif %}
+
+{% if prediction %}
+<div class="fc-card p-4 mb-4">
+    <h2 class="h5 fw-bold mb-3"><i class="bi bi-cpu text-info me-2"></i>2. Machine Learning Credit Risk Prediction</h2>
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="fc-kpi-label">Risk Category</div>
+            <div class="h5 fw-bold">{{ prediction.risk_category }}</div>
+        </div>
+        <div class="col-md-4">
+            <div class="fc-kpi-label">Est. Delinquency Probability</div>
+            <div class="h5 fw-bold text-info">{{ "{:.2f}".format(prediction.default_probability) }}%</div>
+        </div>
+        <div class="col-md-4">
+            <div class="fc-kpi-label">Trained Model</div>
+            <div class="h6 fw-semibold">{{ prediction.model_name }}</div>
+        </div>
+    </div>
+
+    {% if prediction.explanation and prediction.explanation.top_drivers %}
+    <div class="fc-kpi-label mb-2">Top Factors Influencing Prediction</div>
+    <ul class="small text-light mb-0">
+        {% for drv in prediction.explanation.top_drivers %}
+        <li>
+            <strong>{{ drv.label }}</strong> ({{ drv.group }}): input = {{ drv.user_value }},
+            impact = {{ "+" if drv.impact_pct > 0 else "" }}{{ drv.impact_pct }} pp ({{ drv.direction_label }})
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if analysis and analysis.recommendations %}
+<div class="fc-card p-4 mb-4">
+    <h2 class="h5 fw-bold mb-3"><i class="bi bi-lightbulb text-warning me-2"></i>3. Transaction-Based Recommendations</h2>
+    <ul class="list-unstyled d-grid gap-2 mb-0">
+        {% for rec in analysis.recommendations %}
+        <li class="p-3 rounded-3 bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+            <strong class="text-light">[{{ rec.category }}] {{ rec.title }}</strong>
+            <div class="small text-secondary mt-1">{{ rec.detail }}</div>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<div class="fc-card p-4">
+    <h2 class="h5 fw-bold mb-3"><i class="bi bi-exclamation-triangle text-warning me-2"></i>4. Important Limitations &amp; Disclaimers</h2>
+    <ul class="small text-secondary d-grid gap-2 mb-0">
+        <li>FinCred AI does <strong>not</strong> generate an official bank or credit bureau score, does not guarantee loan approval, and does not replace regulated credit underwriting.</li>
+        <li>The Indicative Financial Health Index (0–100) summarizes cash-flow indicators strictly within the uploaded transaction statement.</li>
+        <li>Machine Learning repayment risk predictions are statistical probability estimates produced by a model trained separately on a public labelled credit benchmark (<em>Give Me Some Credit</em>, OpenML ID 43978).</li>
+        <li>Uploaded transaction totals are kept decoupled from the ML credit risk model features to prevent invalid feature mapping.</li>
+    </ul>
+</div>
+{% endif %}
+{% endblock %}
